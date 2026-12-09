@@ -1,22 +1,51 @@
-name: build-botmenu
+name: build-wrenchroot
+
 on: workflow_dispatch
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: unpack
-        run: unzip -q BotMenu.zip
-      - name: native lib
-        working-directory: botmenu
+        run: unzip -q WrenchRoot.zip
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Android SDK pieces
         run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
-            -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release
-          cmake --build build
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" "ndk;26.1.10909125"
+
+      - name: build apk
+        working-directory: wrench_root
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: name the apk
+        run: cp wrench_root/app/build/outputs/apk/debug/app-debug.apk WrenchRoot.apk
+
       - uses: actions/upload-artifact@v4
         with:
-          name: botmenu-build
-          path: botmenu/build/libbotmenu.so
+          name: WrenchRoot-apk
+          path: WrenchRoot.apk
           if-no-files-found: error
+
+      - name: publish direct download link
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest build
+          prerelease: true
+          files: WrenchRoot.apk
